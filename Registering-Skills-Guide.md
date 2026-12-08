@@ -1,6 +1,6 @@
-# CustomSkillFramework (v1.1) — Registering & Integrating Custom Skills Guide
+# CustomSkillFramework (v1.2) — Registering & Integrating Custom Skills Guide
 
-Third-party Daggerfall Unity mods register custom skills via `ModManager.Instance.SendModMessage(...)` with **zero `.dll` dependencies**. A single `"RegisterSkill"` message defines your skill's stats, starting values, loot eligibility, event triggers, and guild training/rank bindings in one call—and additional `ModMessage` endpoints allow runtime modifiers, skill checks, custom enchanting, magic loot rolling, and declarative auto-pacification.
+Third-party Daggerfall Unity mods register custom skills via `ModManager.Instance.SendModMessage(...)` with **zero `.dll` dependencies**. A single `"RegisterSkill"` message defines your skill's stats, starting values, loot eligibility, Skill Books configuration, event triggers, and guild training/rank bindings in one call—and additional `ModMessage` endpoints allow runtime modifiers, skill checks, custom enchanting, magic loot rolling, standalone Skill Book configuration, and declarative auto-pacification.
 
 ---
 
@@ -14,6 +14,7 @@ Third-party Daggerfall Unity mods register custom skills via `ModManager.Instanc
   * **6-Hour & Rest Advancement** (including Reflexes scaling, 95% mastery cap, 100% Primary Master popup/fanfare, and character level-up contribution)
   * **Guild Training, Admission & Rank Advancement** (including Training Service Overhaul & RoleplayRealism Refined Training compatibility)
   * **Mages Guild Item Maker & Random Magic Loot** (unless `AllowLootEnchantments = false`)
+  * **Skill Books** (when Ralzar's **Skill Books** mod is active, unless `AllowSkillBook = false`)
   * **Save/Load Persistence** (automatic per-save serialization)
 
 ---
@@ -34,6 +35,10 @@ Send a `Dictionary<string, object>` to target mod **`"CustomSkillFramework"`** w
 | **`StartingValueMajor`** | `short` | Optional | `20` | Starting level (`1–100`) if chosen as a **Major** skill. |
 | **`StartingValuePrimary`** | `short` | Optional | `30` | Starting level (`1–100`) if chosen as a **Primary** skill. |
 | **`AllowLootEnchantments`** | `bool` | Optional | `true` | Whether `"[Item] of [DisplayName]"` magic items can appear in random tabled loot and enemy corpses (`false` excludes the skill from random loot while keeping manual Item Maker enchanting enabled). |
+| **`AllowSkillBook`** | `bool` | Optional | `true` | Whether Basic and Advanced skill books can be generated for this skill when the **Skill Books** mod is active. |
+| **`BasicBookTitle`** | `string` | Optional | `"Fundamentals of [DisplayName]"` | Custom title for this skill's Basic Skill Book. |
+| **`AdvancedBookTitle`** | `string` | Optional | `"Advanced Treatise on [DisplayName]"` | Custom title for this skill's Advanced Skill Book. |
+| **`IsMagicSkill`** | `bool` | Optional | `false` | If `true`, skill books enforce magic study gates (`INT >= 50` Basic / `>= 70` Advanced, `Magicka > MaxMagicka / 4`, drains `MaxMagicka / 4` on read) and the skill can gain bonus XP when reading vanilla *Tomes/Tablets of Arcane Knowledge*. |
 | **`Triggers`** | `List<Dictionary<string, object>>` | Optional | `null` | Inline list of event trigger bindings (`EventKey`, `FlatAmount`, `Multiplier`). See **`EventKeysReference.md`**. |
 | **`Guilds`** | `List<string>` or `List<Dictionary<string, object>>` | Optional | `null` | Inline list of guild names (both training and rank enabled) or detailed guild binding dictionaries (see Section 5). |
 
@@ -65,9 +70,9 @@ ModManager.Instance.SendModMessage(
 
 ---
 
-## 4. Full-Featured Registration Example (Triggers, Guilds & Loot Control)
+## 4. Full-Featured Registration Example (Triggers, Guilds, Loot & Skill Books)
 
-You can configure starting values, loot eligibility, multiple built-in/custom event triggers, and granular guild training/rank rules in a single dictionary:
+You can configure starting values, loot eligibility, custom Skill Book titles, multiple built-in/custom event triggers, and granular guild training/rank rules in a single dictionary:
 
 ```csharp
 var fullPayload = new Dictionary<string, object>
@@ -82,6 +87,12 @@ var fullPayload = new Dictionary<string, object>
     { "StartingValueMajor", (short)22 },
     { "StartingValuePrimary", (short)32 },
     { "AllowLootEnchantments", true },
+
+    // Optional Skill Books customization (defaults to AllowSkillBook = true with auto-generated titles)
+    { "AllowSkillBook", true },
+    { "BasicBookTitle", "The Woodsman's Field Primer" },
+    { "AdvancedBookTitle", "Mastering the Untamed Wilds" },
+    { "IsMagicSkill", false },
 
     // Inline Event Triggers (built-in keys + your mod's custom event keys)
     {
@@ -211,7 +222,47 @@ ModManager.Instance.SendModMessage(
 
 ---
 
-## 7. Runtime Gameplay APIs (Modifiers, Skill Checks, Loot & Auto-Pacify)
+## 7. Skill Books Integration (`RegisterSkillBook` & `CreateCustomSkillBook`)
+
+When Ralzar's **Skill Books** mod is installed and enabled:
+* All registered custom skills default to `AllowSkillBook = true` with automatic titles (`"Fundamentals of [DisplayName]"` and `"Advanced Treatise on [DisplayName]"`).
+* Custom skill books spawn proportionally (`N_custom / (13 + N_custom)`) on Bookseller shop shelves and humanoid corpses, and respect all vanilla Skill Books study gates (Intelligence thresholds, Stamina, Magicka for `IsMagicSkill`, and Primary `70` / Major `60` / Minor `50` / Misc `40` caps, `+20` and `min 40` for Advanced).
+* Custom skills with `IsMagicSkill = true` also have a proportional chance to gain bonus XP when reading vanilla *Tomes of Arcane Knowledge* or *Tablets of Arcane Knowledge*.
+* You can configure or override Skill Book metadata after `RegisterSkill`, or generate a concrete book item for quest rewards/loot via `SendModMessage`:
+
+```csharp
+// Configure or override Skill Book settings on an already-registered skill
+ModManager.Instance.SendModMessage("CustomSkillFramework", "RegisterSkillBook", new Dictionary<string, object>
+{
+    { "SkillId", "NecromancyMod.Necromancy" },
+    { "AllowSkillBook", true },
+    { "BasicBookTitle", "Grimoire of the Restless Dead" },
+    { "AdvancedBookTitle", "Forbidden Rites of Worm Cults" },
+    { "IsMagicSkill", true }
+});
+
+// Spawn a concrete Advanced Skill Book item (returns null with a warning if Skill Books mod is inactive)
+ModManager.Instance.SendModMessage(
+    "CustomSkillFramework",
+    "CreateCustomSkillBook",
+    new Dictionary<string, object>
+    {
+        { "SkillId", "NecromancyMod.Necromancy" },
+        { "IsAdvanced", true }
+    },
+    (message, data) =>
+    {
+        if (data is DaggerfallUnityItem bookItem)
+        {
+            GameManager.Instance.PlayerEntity.Items.AddItem(bookItem);
+        }
+    }
+);
+```
+
+---
+
+## 8. Runtime Gameplay APIs (Modifiers, Skill Checks, Loot & Auto-Pacify)
 
 Once your skill is registered, you can interact with it anywhere in your mod via `SendModMessage`:
 
@@ -235,11 +286,11 @@ Once your skill is registered, you can interact with it anywhere in your mod via
 
 ---
 
-## 8. Validation Rules & Troubleshooting
+## 9. Validation Rules & Troubleshooting
 
 * **Duplicate `SkillId` or `DisplayName`:** `RegisterSkill` rejects duplicate `SkillId` or `DisplayName` values (case-insensitive) and logs a `[CustomSkillFramework]` warning so two skills never collide in the Character Sheet, Item Maker, or Guild Training pickers.
 * **Duplicate Guild Skill Names:** `RegisterGuildSkill` rejects binding two different custom skills that share the same `DisplayName` to the same guild, while updating an existing binding if the same `SkillId` is registered to that guild again.
 * **Verifying Registration In-Game:**
   1. Open the console (`~`) and run **`csf_status`** to verify your skill's `DisplayName`, `SkillId`, `Tier`, starting `Level%`, and `Uses`.
   2. Run **`csf_debug_ui`** to open the live Skill & Advancement Inspector overlay.
-  3. Run **`csf_debug on`** to view detailed `[TRACE]` registration, trigger, guild, and compatibility logs in `Player.log` and the Unity Console.
+  3. Run **`csf_debug on`** to view detailed `[TRACE]` registration, trigger, guild, Skill Books, and compatibility logs in `Player.log` and the Unity Console.
