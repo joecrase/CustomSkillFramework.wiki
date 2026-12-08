@@ -1,4 +1,4 @@
-# CustomSkillFramework (v1.1) — Regression Test Checklist
+# CustomSkillFramework (v1.2) — Regression Test Checklist
 
 Run this regression suite after code changes, refactoring, or DFU/mod updates to verify core functionality, UI rendering, save/load integrity, and third-party mod compatibility.
 
@@ -53,9 +53,15 @@ Run this regression suite after code changes, refactoring, or DFU/mod updates to
   - Toggle `GoverningAttributes` **ON** in Penwick Papers (`SkillPerLevel = 15` or custom value); verify custom skill `Uses Needed` scales with its `GoverningStat`, doubles (`2.0x`) when `Skill >= Stat`, and `csf_debug_ui` reflects `SkillPerLevel` in the character level-up banner.
   - Toggle `GoverningAttributes` **OFF**; confirm custom skills revert cleanly to standard DFU advancement math.
 - [ ] **Training Service Overhaul (TSO):** Train a custom guild skill with TSO active; verify TSO's confirmation dialog, hall quality cap, gold cost, and HP/Magicka/Fatigue costs execute cleanly.
+- [ ] **Skill Books:**
+  - **Without Skill Books Active:** Disable **Skill Books** and run `csf_test_book`; confirm it logs a warning and spawns nothing with zero missing-texture errors.
+  - **With Skill Books Active (`csf_test_book`):** Enable **Skill Books** and run `csf_test_book` with no args; verify 1 Basic and 1 Advanced book spawn for every eligible custom skill with proper sprites.
+  - **Study Gates & Rank Caps:** Verify Intelligence thresholds (`20` Basic non-magic, `50` Advanced non-magic / Basic magic, `70` Advanced magic), Stamina (`> 990`), Magicka (`> MaxMagicka / 4` when `IsMagicSkill = true`), rank caps (`70/60/50/40`, `+20` and `min 40` for Advanced), 1-hour time advance, and condition degradation.
+  - **Bookseller Shelves & Arcane Books:** Enter a Bookseller shop (`DFLocation.BuildingTypes.Bookseller`) to verify custom books spawn proportionally alongside vanilla books, and read a `553`/`554` Arcane Tome/Tablet to verify `IsMagicSkill` bonus insight messages.
 
 ---
 
 ## 7. Save & Load Integrity
-- [ ] **Save/Reload Cycle:** Save a game with custom skill levels, partial uses, custom class tiers, and equipped custom-enchanted items; reload the save and verify all states, modifiers, and Character Sheet displays match pre-save values.
+- [ ] **Save/Reload Cycle:** Save a game with custom skill levels, partial uses, custom class tiers, equipped custom-enchanted items, and custom skill books in inventory/wagon; reload the save and verify all states, modifiers, book titles/skills, and Character Sheet displays match pre-save values.
+- [ ] **Missing Skill Mod Resilience:** Load a save containing a custom skill book after removing the skill mod that registered that `SkillId`; verify the book retains its saved title and displays `"The text is written in an unfamiliar dialect you cannot decipher."` when used.
 - [ ] **New Game After Loaded Save:** Start a brand-new character after loading an existing save; confirm no stale custom skill levels, modifiers, or `startingLevelUpSkillSum` offsets leak into the new character.
