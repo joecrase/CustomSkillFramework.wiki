@@ -1,4 +1,4 @@
-# CustomSkillFramework (v1.1) — Console Commands Reference
+# CustomSkillFramework (v1.2) — Console Commands Reference
 
 Open the Daggerfall Unity console (`~` / backtick key by default) to run any of the commands below.
 
@@ -17,6 +17,7 @@ Lists all `CustomSkillFramework` console commands and their usage descriptions, 
   csf_help
   csf_help guild
   csf_help loot
+  csf_help book
   ```
 
 ### `csf_status`
@@ -121,7 +122,7 @@ Executes a one-call vanilla-parity `RollSkillCheck` (`d100`) on a custom skill a
 
 ---
 
-## 4. Enchanting & Random Magic Loot
+## 4. Enchanting, Random Magic Loot & Skill Books
 
 ### `csf_enchant [displayName...] [optionalAmount]`
 Enchants your **first currently equipped item** with `Fortify [Custom Skill]` (and immediately syncs the live fortify modifier). If no item is equipped, spawns a new enchanted **Amulet** in your inventory.
@@ -147,6 +148,20 @@ Spawns a physical loot pile at your feet containing vanilla-parity `"[Item] of [
   csf_test_loot Necromancy 3
   csf_test_loot "Mounted Combat"
   csf_test_loot sim 1000
+  ```
+
+### `csf_test_book [optionalSkillName...] [optional basic|adv]`
+Adds custom skill books directly to your inventory when Ralzar's **Skill Books** mod is active (logs a warning and spawns nothing if **Skill Books** is not installed/enabled).
+* **Arguments:**
+  * *(No arguments)* — Generates **1 Basic + 1 Advanced** skill book for **every** registered custom skill with `AllowSkillBook = true`.
+  * `optionalSkillName...` *(optional)* — Target registered custom skill's Display Name or `SkillId` (defaults to random book-eligible skill if only `basic` or `adv` is passed).
+  * `optional basic|adv` *(optional)* — Pass `basic` for only the Basic book, or `adv` / `advanced` for only the Advanced book (defaults to both).
+* **Examples:**
+  ```text
+  csf_test_book
+  csf_test_book Horsemanship
+  csf_test_book "Mounted Combat" adv
+  csf_test_book Necromancy basic
   ```
 
 ---
