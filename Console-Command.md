@@ -21,7 +21,7 @@ Lists all `CustomSkillFramework` console commands and their usage descriptions, 
   ```
 
 ### `csf_status`
-Prints a summary of all currently registered custom skills, including their `SkillId`, career tier (`Primary`, `Major`, `Minor`, `Miscellaneous`), base level, live modified level (if buffed/drained), accumulated uses, and current cycle level-up gains.
+Prints a summary of all currently registered custom skills, including their `SkillId`, lock status (`[LOCKED]` if still hidden/locked), career tier (`Primary`, `Major`, `Minor`, `Miscellaneous`), base level, live modified level (if buffed/drained), accumulated uses, and current cycle level-up gains.
 * **Example:**
   ```text
   csf_status
@@ -30,14 +30,14 @@ Prints a summary of all currently registered custom skills, including their `Ski
 ### `csf_debug_ui`
 Toggles the interactive **Live Skill & Advancement Inspector** GUI overlay.
 * Shows character level-up progress (`Qualifying Skill-Ups Gained` and `Progress to Next Level`, respecting Penwick Papers' `SkillPerLevel` if active).
-* Displays every custom and vanilla skill with clickable sortable headers (`Skill Name`, `Category`, `Level`, `Current Uses`, `Uses Needed`, `Progress`), a text filter, and a `Show Vanilla Skills` toggle.
+* Displays every custom and vanilla skill with clickable sortable headers (`Skill Name`, `Category`, `Level`, `Current Uses`, `Uses Needed`, `Progress`), a text filter, and a `Show Vanilla Skills` toggle. Locked custom skills appear with a `[LOCKED]` suffix.
 * **Example:**
   ```text
   csf_debug_ui
   ```
 
 ### `csf_debug [optional on|off]`
-Toggles verbose `[TRACE]` diagnostic logging in `Player.log` and the Unity Console (logs all fired event keys, trigger matches, advancement checks, guild hooks, and compatibility checks).
+Toggles verbose `[TRACE]` diagnostic logging in `Player.log` and the Unity Console (logs all fired event keys, trigger matches, unlock condition progress, advancement checks, guild hooks, and compatibility checks).
 * **Arguments:**
   * `on` / `1` / `true` — Enables trace logging.
   * `off` / `0` / `false` — Disables trace logging.
@@ -70,7 +70,7 @@ Manually sets a custom skill's base level (`1–100`) and resets its accumulated
 **Alias:** `raiseskill [optionalDisplayName...]`  
 Forces an immediate custom skill advancement evaluation—or immediately levels up one specific custom skill by `1%` (if below cap).
 * **Arguments:**
-  * `optionalDisplayName...` *(optional)* — If specified, fills that skill's uses and triggers an immediate advancement check for it; if omitted, evaluates all custom skills whose accumulated uses already meet their threshold.
+  * `optionalDisplayName...` *(optional)* — If specified, fills that skill's uses and triggers an immediate advancement check for it; if omitted, evaluates all unlocked custom skills whose accumulated uses already meet their threshold.
 * **Examples:**
   ```text
   csf_raise_skills
@@ -79,7 +79,7 @@ Forces an immediate custom skill advancement evaluation—or immediately levels 
   ```
 
 ### `csf_tally [skillIdOrDisplayName...] [amount]`
-Sends a `TallySkill` `ModMessage` to add raw skill uses to a custom skill without immediately forcing an advancement check.
+Sends a `TallySkill` `ModMessage` to add raw skill uses to a custom skill without immediately forcing an advancement check (note: tallies are suppressed while a skill is locked/hidden).
 * **Arguments:**
   * `skillIdOrDisplayName...` — Registered custom skill's `SkillId` or Display Name.
   * `amount` — Number of raw uses to add (`short`).
@@ -153,7 +153,7 @@ Spawns a physical loot pile at your feet containing vanilla-parity `"[Item] of [
 ### `csf_test_book [optionalSkillName...] [optional basic|adv]`
 Adds custom skill books directly to your inventory when Ralzar's **Skill Books** mod is active (logs a warning and spawns nothing if **Skill Books** is not installed/enabled).
 * **Arguments:**
-  * *(No arguments)* — Generates **1 Basic + 1 Advanced** skill book for **every** registered custom skill with `AllowSkillBook = true`.
+  * *(No arguments)* — Generates **1 Basic + 1 Advanced** skill book for **every** registered custom skill eligible for books (`AllowSkillBook = true`, and either unlocked or `AllowBookWhileHidden = true`).
   * `optionalSkillName...` *(optional)* — Target registered custom skill's Display Name or `SkillId` (defaults to random book-eligible skill if only `basic` or `adv` is passed).
   * `optional basic|adv` *(optional)* — Pass `basic` for only the Basic book, or `adv` / `advanced` for only the Advanced book (defaults to both).
 * **Examples:**
@@ -166,7 +166,7 @@ Adds custom skill books directly to your inventory when Ralzar's **Skill Books**
 
 ---
 
-## 5. Sandbox Registration, Event Triggers & Guild Testing
+## 5. Sandbox Registration, Hidden Skills, Triggers & Guild Testing
 
 ### `csf_test_register [skillId] [displayName...]`
 Registers a test custom skill via the `RegisterSkill` `ModMessage` API (`GoverningStat = Intelligence`, `AdvancementMultiplier = 1.0`).
@@ -179,6 +179,20 @@ Registers a test custom skill via the `RegisterSkill` `ModMessage` API (`Governi
   csf_test_register MyMod.Alchemy "Herb Lore"
   ```
 
+### `csf_test_hidden [skillId] [displayName] [optionalUnlockEventKey] [optionalShowInGuild:true|false]`
+Registers a locked/hidden test custom skill (`StartHidden = true`) via `RegisterSkill` so you can test unlock conditions and locked guild training messages.
+* **Arguments:**
+  * `skillId` *(optional, defaults to `"TestMod.Runecrafting"`)* — Unique skill identifier.
+  * `displayName` *(optional, defaults to `"Runecrafting"`)* — UI display name (quote if multi-word).
+  * `optionalUnlockEventKey` *(optional, defaults to `"OnJournalOpened,OnSpellbookOpened"`)* — Comma-separated list of unlock event keys or `+` AND-expressions (e.g., `"OnJournalOpened + OnAutomapOpened,OnSpellbookOpened"`).
+  * `optionalShowInGuild` *(optional, defaults to `true`)* — `true` or `false` for `ShowInGuildTrainingWhileHidden`.
+* **Examples:**
+  ```text
+  csf_test_hidden
+  csf_test_hidden MyMod.Astrology Astrology "OnSpellbookOpened" true
+  csf_test_hidden MyMod.VoidMagic "Void Magic" "OnEnterDungeon + OnMidnight" false
+  ```
+
 ### `csf_test_trigger [skillId] [eventKey] [flatAmount]`
 Binds a built-in or custom gameplay `EventKey` to a custom skill via `RegisterTrigger`.
 * **Arguments:**
@@ -189,7 +203,52 @@ Binds a built-in or custom gameplay `EventKey` to a custom skill via `RegisterTr
   ```text
   csf_test_trigger
   csf_test_trigger TestMod.Foraging OnIngredientCollected 2
-  csf_test_trigger TestMod.Foraging OnWildernessTravelHour 4
+  csf_test_trigger TestMod.Foraging OnWildernessTravelMinute 4
+  ```
+
+### `csf_unbind_trigger [skillIdOrDisplayName] [eventKey]`
+Unbinds a specific gameplay event trigger from a custom skill via the `UnregisterTrigger` `ModMessage` API.
+* **Arguments:**
+  * `skillIdOrDisplayName` — Target custom skill's `SkillId` or Display Name.
+  * `eventKey` — Exact event key to remove (e.g., `OnEnemyPacified`, `OnWildernessTravelMinute`).
+* **Examples:**
+  ```text
+  csf_unbind_trigger TestMod.Foraging OnIngredientCollected
+  csf_unbind_trigger "Mounted Combat" OnRidingMinute
+  ```
+
+### `csf_unbind_all_triggers [skillIdOrDisplayName...]`
+Unbinds **all** gameplay event triggers from a custom skill via the `UnregisterAllTriggersForSkill` `ModMessage` API.
+* **Arguments:**
+  * `skillIdOrDisplayName...` — Target custom skill's `SkillId` or Display Name.
+* **Examples:**
+  ```text
+  csf_unbind_all_triggers TestMod.Foraging
+  csf_unbind_all_triggers "Mounted Combat"
+  ```
+
+### `csf_test_vanilla_trigger [vanillaSkill] [eventKey] [flatAmount]`
+Binds a gameplay event trigger to a **vanilla Daggerfall skill** via the `RegisterVanillaTrigger` `ModMessage` API.
+* **Arguments:**
+  * `vanillaSkill` *(optional, defaults to `"Stealth"`)* — Vanilla `DFCareer.Skills` enum name (e.g., `Stealth`, `Running`, `Medical`, `ShortBlade`).
+  * `eventKey` *(optional, defaults to `"OnJournalOpened"`)* — Event key to listen for.
+  * `flatAmount` *(optional, defaults to `3`)* — Flat skill uses granted per trigger.
+* **Examples:**
+  ```text
+  csf_test_vanilla_trigger
+  csf_test_vanilla_trigger Stealth OnTownNightSneakMinute 2
+  csf_test_vanilla_trigger Medical OnDiseaseCured 5
+  ```
+
+### `csf_unbind_vanilla_trigger [vanillaSkill] [eventKey]`
+Unbinds a specific gameplay event trigger from a **vanilla Daggerfall skill** via the `UnregisterVanillaTrigger` `ModMessage` API.
+* **Arguments:**
+  * `vanillaSkill` — Vanilla `DFCareer.Skills` enum name (e.g., `Stealth`, `Running`, `Medical`).
+  * `eventKey` — Exact event key to remove.
+* **Examples:**
+  ```text
+  csf_unbind_vanilla_trigger Stealth OnTownNightSneakMinute
+  csf_unbind_vanilla_trigger Medical OnDiseaseCured
   ```
 
 ### `csf_test_guild [displayName] [guildName...]`
