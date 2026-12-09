@@ -1,23 +1,27 @@
 # CustomSkillFramework — Custom Mod Events & Extensibility Guide
 
-While `CustomSkillFramework` provides **over 135 built-in gameplay event keys** out-of-the-box, its event engine is designed as an **open pub/sub bus**. Any third-party Daggerfall Unity mod can emit its own custom event keys via `ModManager.Instance.SendModMessage(...)` with **zero `.dll` dependencies**—allowing your custom skills (and other mods' skills) to earn XP from mechanics that do not exist in vanilla Daggerfall.
+While `CustomSkillFramework` provides **over 180 built-in gameplay event keys** out-of-the-box, its event engine is designed as an **open pub/sub bus**. Any third-party Daggerfall Unity mod can emit its own custom event keys via `ModManager.Instance.SendModMessage(...)` with **zero `.dll` dependencies**—allowing custom skills, **vanilla Daggerfall skills**, and **hidden skill unlock conditions** to react to mechanics that do not exist in vanilla Daggerfall.
 
 ---
 
 ## 1. How Custom Events Work
 
-1. **Subscribe:** A skill binds to one or more `EventKey` strings via `RegisterSkill` (`Triggers`) or `RegisterTrigger`.
+1. **Subscribe:** A custom skill or vanilla Daggerfall skill binds to one or more `EventKey` strings via `RegisterSkill` (`Triggers`), `RegisterTrigger`, or `RegisterVanillaTrigger`—or a hidden skill listens for them via `UnlockEventKey`, `UnlockEventKeys`, or `UnlockConditionGroups`.
 2. **Emit:** Whenever your mod's mechanic occurs, call `SendModMessage("CustomSkillFramework", "FireEvent", ...)`.
-3. **Calculate & Tally XP:** `CustomSkillFramework` evaluates every skill subscribed to that `EventKey` using:
+3. **Evaluate & Award:** `CustomSkillFramework` evaluates every custom skill and vanilla skill subscribed to that `EventKey` using:
 
-\[\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \times \text{Multiplier})\]
+$$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \times \text{Multiplier})$$
+
+   It also checks whether any locked/hidden skills (`StartHidden = true`) use that `EventKey` as an unlock condition and unlocks them automatically once satisfied.
 
 ---
 
 ## 2. Naming Conventions & Cross-Mod Interoperability
 
 * **Namespace Your Custom Keys:** Prefix custom event keys with your mod's name (e.g., `"SmithingMod.ItemForged"`, `"CampfireMod.TentPitched"`, `"BardMod.SongPerformed"`) so they never collide with built-in keys (`On...`) or other mods.
-* **Cross-Mod Synergy:** Because event keys are plain strings, **Mod B** can subscribe its custom skill to **Mod A's** custom event key without either mod referencing the other's assembly! For example, a *Survival* skill mod can listen for `"CampfireMod.CampfireLit"` if the player has a campfire mod installed, and simply ignore it if not.
+* **Cross-Mod Synergy:** Because event keys are plain strings, **Mod B** can subscribe its custom skill (or a vanilla skill) to **Mod A's** custom event key without either mod referencing the other's assembly! For example, a *Survival* skill mod can listen for `"CampfireMod.CampfireLit"` if the player has a campfire mod installed, and simply ignore it if not.
+* **Vanilla Skill Hooks (`RegisterVanillaTrigger`):** Mods can also bind custom event keys directly to vanilla `DFCareer.Skills` (such as `Stealth`, `Medical`, or `Mercantile`) using `RegisterVanillaTrigger`—and remove triggers dynamically at runtime with `UnregisterTrigger`, `UnregisterAllTriggersForSkill`, `UnregisterVanillaTrigger`, or `UnregisterAllTriggersForVanillaSkill`.
+* **Hidden Skill Unlocks:** Custom event keys work seamlessly as unlock triggers for hidden skills (`StartHidden = true`), supporting single keys, OR lists (`UnlockEventKeys`), and multi-step AND condition groups (`UnlockConditionGroups` or `"EventA + EventB"`).
 
 ---
 
@@ -140,14 +144,68 @@ public static void OnTavernPerformanceComplete(short goldTipsEarned)
 
 ---
 
-### E. Necromancy, Wards & Specialized Magic
-Arcane mods can emit custom events for corpse raising, soul trapping, or rune placement:
+### E. Necromancy, Wards & Specialized Magic (With Hidden Skill Unlocks)
+Arcane mods can emit custom events for corpse raising, soul trapping, or rune placement—and even use them to unlock a hidden skill (`StartHidden = true`) upon first discovery:
 
 ```csharp
+// Register Necromancy as a hidden skill unlocked by raising a corpse OR reading a forbidden tome
+ModManager.Instance.SendModMessage("CustomSkillFramework", "RegisterSkill", new Dictionary<string, object>
+{
+    { "SkillId", "NecromancyMod.Necromancy" },
+    { "DisplayName", "Necromancy" },
+    { "GoverningStat", "Intelligence" },
+    { "IsMagicSkill", true },
+    { "StartHidden", true },
+    { "UnlockEventKeys", new List<string> { "NecromancyMod.CorpseRaised", "NecromancyMod.GrimoireRead" } },
+    { "UnlockMessage", "Dark knowledge awakens within you: %s unlocked!" },
+    {
+        "Triggers", new List<Dictionary<string, object>>
+        {
+            new Dictionary<string, object>
+            {
+                { "EventKey", "NecromancyMod.CorpseRaised" },
+                { "FlatAmount", 3 },
+                { "Multiplier", 0.5f }
+            }
+        }
+    }
+});
+
+// Emit when the player raises a corpse (automatically unlocks Necromancy on first cast!)
 ModManager.Instance.SendModMessage(
     "CustomSkillFramework",
     "FireEvent",
     new object[] { "NecromancyMod.CorpseRaised", (short)corpseLevel }
+);
+```
+
+---
+
+### F. Awarding XP to Vanilla Skills & Managing Dynamic Triggers
+Mods can also route custom events to vanilla Daggerfall skills via `RegisterVanillaTrigger`, or bind/unbind triggers conditionally at runtime:
+
+```csharp
+// Award vanilla Stealth XP when a stealth mod detects a silent takedown
+ModManager.Instance.SendModMessage("CustomSkillFramework", "RegisterVanillaTrigger", new Dictionary<string, object>
+{
+    { "VanillaSkill", "Stealth" }, // Accepts DFCareer.Skills enum, string name, or int
+    { "EventKey", "StealthMod.SilentTakedown" },
+    { "FlatAmount", 4 },
+    { "Multiplier", 0.0f }
+});
+
+// Dynamically unbind a trigger later (e.g., when a stance or buff ends)
+ModManager.Instance.SendModMessage(
+    "CustomSkillFramework",
+    "UnregisterTrigger",
+    new object[] { "CombatOverhaul.ShieldMastery", "CombatOverhaul.TimedBlock" }
+);
+
+// Or unbind a vanilla skill trigger
+ModManager.Instance.SendModMessage(
+    "CustomSkillFramework",
+    "UnregisterVanillaTrigger",
+    new object[] { "Stealth", "StealthMod.SilentTakedown" }
 );
 ```
 
@@ -164,4 +222,5 @@ To verify that your custom event keys are firing and matching your skill trigger
    [CustomSkillFramework][TRACE] Event fired: 'SmithingMod.ItemForged' (incomingAmount=3)
    [CustomSkillFramework][TRACE]   -> Trigger matched: SkillId='SmithingMod.Smithing' +5 uses
    ```
+   *(If a vanilla skill trigger matched, it logs `-> Vanilla trigger matched: VanillaSkill='...' +N uses`; if a locked skill matched an unlock step, it logs `Unlock progress recorded...` or `Unlocked custom skill: '...'`.)*
 4. Run **`csf_debug_ui`** to inspect your skill's live `Current Uses` and `Uses Needed` progress bar.
