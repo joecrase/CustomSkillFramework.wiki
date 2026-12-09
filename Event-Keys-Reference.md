@@ -1,6 +1,6 @@
-# CustomSkillFramework (v1.1) — Built-In Event Keys Reference
+# CustomSkillFramework (v1.2) — Built-In Event Keys Reference
 
-Custom skills can subscribe to any of the built-in gameplay event keys below via `RegisterSkill` (`Triggers`) or `RegisterTrigger`, or react to custom mod events fired with `SendModMessage("CustomSkillFramework", "FireEvent", ...)`.
+Custom skills and vanilla Daggerfall skills can subscribe to any of the built-in gameplay event keys below via `RegisterSkill` (`Triggers`), `RegisterTrigger`, or `RegisterVanillaTrigger`, use them as hidden skill unlock triggers (`UnlockEventKey`, `UnlockEventKeys`, `UnlockConditionGroups`), or react to custom mod events fired with `SendModMessage("CustomSkillFramework", "FireEvent", ...)`.
 
 ## XP Calculation Formula
 
@@ -27,11 +27,13 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnLycanthropyContracted`** | Player becomes a werewolf or wereboar | `1` | Lycanthropy Lore, Nature |
 | **`OnLycanthropyCured`** | Player is cured of lycanthropy | `1` | Restoration, Druidism |
 | **`OnMagickaDepleted`** | Player's magicka reaches `0` | `1` | Mana Mastery, Meditation |
-| **`OnMagicRound`** | Every active magic tick/round | `1` | Concentration, Channeling |
+| **`OnMagicRound`** | Every active magic tick/round (suppressed during rest/loiter/load) | `1` | Concentration, Channeling |
 
 ---
 
 ## 2. Combat, Damage, Enemy Kills & Pacification
+
+> **Player Kill Attribution:** `OnEnemyKilled*` events only fire when the dying enemy is not a `PlayerAlly` and was either hit/targeted by the player within the last 10 seconds or actively had the player detected as its target (`CombatAttributionTracker`).
 
 | Event Key | When It Fires | `incomingAmount` | Ideal Custom Skills |
 | :--- | :--- | :--- | :--- |
@@ -39,22 +41,24 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnCombatEnded`** | Enemy alert state clears | `1` | Survival, Composure |
 | **`OnWeaponAttack`** | Player swings a melee weapon or fires a bow | `1` | Weapon Mastery, Martial Arts |
 | **`OnWeaponHit`** | Player lands a confirmed weapon or unarmed hit (`CriticalStrike` tally) | `1` | Combat Technique, Precision |
-| **`OnMissileImpact`** | Any spell missile or arrow impacts a target/surface | `1` | Marksmanship, Ballistics |
+| **`OnMissileImpact`** | Player-cast spell missile or arrow impacts a target/surface | Player impacts (`1+`) | Marksmanship, Ballistics |
 | **`OnPlayerDamaged`** | Player loses health | Damage taken | Toughness, Pain Tolerance, Armor |
 | **`OnPlayerHealed`** | Player regains health | Health healed | First Aid, Regeneration |
 | **`OnPlayerDeath`** | Player health reaches `0` | `1` | Necromancy, Resurrection |
-| **`OnEnemyKilled`** | Any enemy dies | `1` | Slayer, Soul Harvest |
+| **`OnEnemyKilled`** | Any player-attributed enemy dies | `1` | Slayer, Soul Harvest |
 | **`OnEnemyKilled:<Group>`** | Specific enemy group dies (`Undead`, `Daedra`, `Humanoid`, `Animals`) | `1` | Turn Undead, Demonology, Hunting |
 | **`OnEnemyKilledType:<MobileTypes>`** | Specific `MobileTypes` enum dies (e.g., `Skeleton`, `VampireAncient`, `Daedroth`, `Dragonling`) | `1` | Monster Lore, Vampire Hunter |
+| **`OnEnemyKilledId:<MobileId>`** | Specific numeric `MobileEnemy.ID` dies (e.g., `OnEnemyKilledId:15` for Skeleton) | `1` | Monster Lore, Custom Bestiary |
 | **`OnEnemyKilledName:<Name>`** | Specific localized or internal enemy name dies (e.g., `Orc Sergeant`, `Fire Atronach`) | `1` | Bounty Hunting, Boss Slayer |
 | **`OnEnemyPacified`** | Any hostile enemy becomes pacified (`EnemyMotor.IsHostile` flips `true -> false`) | `1` | Pacifism, Beast Taming, Charm |
 | **`OnEnemyPacified:<Group>`** | Specific enemy group is pacified (`Undead`, `Daedra`, `Humanoid`, `Animals`) | `1` | Animal Handling, Diplomacy |
 | **`OnEnemyPacifiedType:<MobileTypes>`** | Specific `MobileTypes` enum is pacified (e.g., `Spriggan`, `Dragonling`, `Orc`) | `1` | Nature Lore, Xenolinguistics |
+| **`OnEnemyPacifiedId:<MobileId>`** | Specific numeric `MobileEnemy.ID` is pacified (e.g., `OnEnemyPacifiedId:21`) | `1` | Beast Taming, Custom Bestiary |
 | **`OnEnemyPacifiedName:<Name>`** | Specific localized or internal enemy name is pacified (e.g., `Orc Shaman`) | `1` | Parley, Peacekeeper |
 
 ---
 
-## 3. Equipment, Doors, Dungeon Triggers, Loot & Reading
+## 3. Equipment, Dungeon Portals, Loot & Reading
 
 | Event Key | When It Fires | `incomingAmount` | Ideal Custom Skills |
 | :--- | :--- | :--- | :--- |
@@ -63,16 +67,15 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnEquipSlotFilled:<EquipSlots>`** | Specific slot filled (`RightHand`, `LeftHand`, `ChestArmor`, `Head`, `Ring0`, `Amulet0`, etc.) | `1` | Dual Wield, Gear Mastery |
 | **`OnShieldEquipped`** | Any shield is equipped to `LeftHand` | `1` | Shield Mastery, Defense |
 | **`OnItemUnequipped`** | Any equipped item is removed | `1` | Quartermaster |
-| **`OnItemUsed`** | Player activates/uses an enchanted item | `1` | Artificer, Use Magic Device |
 | **`OnLightSourceLit`** | Player lights a torch, candle, or lantern | `1` | Spelunking, Nightwatch |
-| **`OnDoorOpened`** | An interior/dungeon action door opens | `1` | Exploration, Dungeon Delving |
-| **`OnDoorUnlocked`** | A locked door is picked or bashed open | `1` | Security, Lockpicking, Breaking |
 | **`OnActionTeleported`** | Player activates a dungeon teleporter pad/portal | `1` | Mysticism, Portal Lore |
 | **`OnLootOpened`** | Player opens a corpse or treasure container | `1` | Looting, Scavenging, Grave Robbing |
 | **`OnLootGenerated`** | Dungeon/interior loot table spawns items | `1` | Treasure Hunting, Appraisal |
 | **`OnIngredientCollected`** | Ingredients are added to inventory outside a shop | Ingredients gained | Foraging, Herbalism, Skinning |
 | **`OnWagonStored`** | Items are placed into the player's wagon | Items stored | Logistics, Caravan, Quartermaster |
 | **`OnBookRead`** | Player opens a book, letter, or parchment | `1` | Scholarship, Literacy, Lore |
+| **`OnSkillBookRead`** | Player reads any custom skill book (when Ralzar's **Skill Books** mod is active) | `1` | Scholarship, Literacy, Study |
+| **`OnSkillBookRead:<SkillId>`** | Player reads a custom skill book for a specific `SkillId` | `1` | Mastery Lore, Unlock Triggers |
 
 ---
 
@@ -108,8 +111,15 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnWitchesCovenVisited`** | Player interacts with a witches' coven | `1` | Occult, Witchcraft, Alchemy |
 | **`OnNpcTalked`** | Player opens dialogue with an NPC | `1` | Persuasion, Diplomacy, Bard |
 | **`OnQuestStarted`** | Player accepts/starts a quest | `1` | Adventuring, Investigation |
+| **`OnQuestStarted:<QuestName>`** | Specific quest starts (e.g., `OnQuestStarted:S0000999`) | `1` | Quest Lore, Main Story Hooks |
+| **`OnQuestFactionStarted:<FactionId>`** | Quest starts for a specific `FactionId` | `1` | Faction Specialization |
 | **`OnQuestCompleted`** | Player completes a quest successfully | `1` | Heroism, Renown |
+| **`OnQuestCompleted:<QuestName>`** | Specific quest completes successfully | `1` | Unlock Triggers, Milestones |
+| **`OnQuestFactionCompleted:<FactionId>`** | Quest completes successfully for a specific `FactionId` | `1` | Guild/Faction Mastery |
 | **`OnQuestFailed`** | Player fails a quest | `1` | Infamy, Survival |
+| **`OnQuestFailed:<QuestName>`** | Specific quest fails | `1` | Dark Arts, Infamy |
+| **`OnQuestFactionFailed:<FactionId>`** | Quest fails for a specific `FactionId` | `1` | Outlaw, Rogue |
+| **`OnQuestTask:<QuestName>:<TaskName>`** | Specific quest task/variable transitions to `set` during active quest execution | `1` | Granular Quest Progression |
 | **`OnCrimeCommitted`** | Player commits any crime | `1` | Thievery, Banditry |
 | **`OnCrime:<Crimes>`** | Specific crime (`Theft`, `Smuggling`, `Breaking_And_Entering`, `Trespassing`, `Murder`, `Assault`, `Pickpocketing`, `Piracy`, `Treason`, `High_Treason`, `Vagrancy`, `Tax_Evasion`) | `1` | Smuggling, Assassination, Burglary |
 | **`OnCourtAppeared`** | Player is brought before a regional court | `1` | Law, Rhetoric, Underworld |
@@ -120,16 +130,18 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 
 ## 6. Exploration, Movement, Weather, Time & Progression
 
+> **Active Minute Buckets:** Movement activity events fire per **in-game minute** during active real-time play (automatically paused while resting, loitering, or fast-traveling).
+
 | Event Key | When It Fires | `incomingAmount` | Ideal Custom Skills |
 | :--- | :--- | :--- | :--- |
-| **`OnWildernessTravelHour`** | Each in-game hour spent traveling outdoors outside towns/dungeons | Hours elapsed | Survival, Tracking, Scouting |
-| **`OnRidingHour`** | Each in-game hour riding a Horse or Cart | Hours elapsed | Horsemanship, Caravan |
-| **`OnSailingHour`** | Each in-game hour aboard a Ship | Hours elapsed | Sailing, Seamanship, Navigation |
-| **`OnSwimmingHour`** | Each in-game hour swimming | Hours elapsed | Athletics, Diving, Seamanship |
-| **`OnSubmergedHour`** | Each in-game hour submerged underwater | Hours elapsed | Diving, Aquatic Survival |
-| **`OnClimbingHour`** | Each in-game hour climbing | Hours elapsed | Mountaineering, Acrobatics |
-| **`OnLevitatingHour`** | Each in-game hour levitating | Hours elapsed | Flight Mastery, Thaumaturgy |
-| **`OnCrouchingHour`** | Each in-game hour moving while crouched | Hours elapsed | Subterfuge, Stalking |
+| **`OnWildernessTravelMinute`** | Each active in-game minute moving outdoors outside towns/dungeons/ships | `1` | Survival, Tracking, Scouting |
+| **`OnRidingMinute`** | Each active in-game minute riding a Horse or Cart | `1` | Horsemanship, Caravan |
+| **`OnSailingMinute`** | Each active in-game minute aboard a Ship | `1` | Sailing, Seamanship, Navigation |
+| **`OnSwimmingMinute`** | Each active in-game minute swimming | `1` | Athletics, Diving, Seamanship |
+| **`OnSubmergedMinute`** | Each active in-game minute submerged underwater | `1` | Diving, Aquatic Survival |
+| **`OnClimbingMinute`** | Each active in-game minute climbing | `1` | Mountaineering, Acrobatics |
+| **`OnLevitatingMinute`** | Each active in-game minute levitating | `1` | Flight Mastery, Thaumaturgy |
+| **`OnCrouchingMinute`** | Each active in-game minute moving while crouched | `1` | Subterfuge, Stalking |
 | **`OnFastTravel`** | Fast travel completes | `1` | Navigation, Cartography |
 | **`OnTravelMapOpened`** | Player opens the world Travel Map | `1` | Navigation, Geography |
 | **`OnAutomapOpened`** | Player opens the interior/dungeon Automap | `1` | Cartography, Dungeoneering |
@@ -158,10 +170,50 @@ $$\text{Uses Awarded} = \text{FlatAmount} + \text{Round}(\text{incomingAmount} \
 | **`OnPlayerLevelUp`** | Player character gains a level | Levels gained | Prestige, Heroism, Veteran Lore |
 | **`OnVanillaSkillLevelUp`** | Any vanilla skill gains a permanent point | Levels gained | Polymath, Jack-of-All-Trades |
 | **`OnVanillaSkillLevelUp:<Skill>`** | Specific vanilla skill gains a permanent point | Levels gained | Weapon Mastery, Synergy |
+| **`OnSkillUnlocked`** | Any locked/hidden custom skill (`StartHidden = true`) is unlocked | `1` | Lore, Discovery, Scholar |
+| **`OnSkillUnlocked:<SkillId>`** | Specific hidden custom skill `SkillId` is unlocked | `1` | Chained/Tiered Skill Unlocks |
 
 ---
 
-## 7. Vanilla Skill Uses & Custom Mod Events
+## 7. Composite Contextual Events (Auto-Evaluated)
+
+When any base event above fires, `CompositeEventEvaluator` automatically checks player location, time of day, weather, equipment, and vitals—and emits the matching contextual composite event(s) below with the same `incomingAmount`:
+
+| Composite Event Key | Base Trigger Event | Required Player / World Context | Ideal Custom Skills |
+| :--- | :--- | :--- | :--- |
+| **`OnMountedCombatKill`** | `OnEnemyKilled` | Player is mounted on a Horse or Cart | Mounted Combat, Cavalry |
+| **`OnSneakAttackKill`** | `OnEnemyKilled` | Player is crouching (`IsCrouching`) | Assassination, Backstab |
+| **`OnDungeonKill`** | `OnEnemyKilled` | Player is inside a dungeon (`IsPlayerInsideDungeon`) | Dungeoneering, Slayer |
+| **`OnDarknessKill`** | `OnEnemyKilled` | Inside a dungeon with no equipped light source or active `LightNormal` spell | Shadowcraft, Nightblade, Blind-Fighting |
+| **`OnNightKill`** | `OnEnemyKilled` | Outdoors (not in dungeon) at night (`IsNight`) | Nightblade, Nocturnal Hunter |
+| **`OnUnderwaterKill`** | `OnEnemyKilled` | Player is swimming or submerged underwater | Aquatic Combat, Sea Reaver |
+| **`OnLowHealthKill`** | `OnEnemyKilled` | Player health is `<= 25%` of `MaxHealth` | Berserker, Last Stand, Desperation |
+| **`OnUnarmoredCombatKill`** | `OnEnemyKilled` | Player has no armor equipped (shields allowed) | Martial Arts, Monk, Unarmored |
+| **`OnMountedWeaponHit`** | `OnWeaponHit` | Player is mounted on a Horse or Cart | Mounted Combat, Jousting |
+| **`OnUnarmoredHitTaken`** | `OnPlayerDamaged` | Player has no armor equipped (shields allowed) | Unarmored Defense, Toughness |
+| **`OnDungeonRest`** | `OnRestCompleted` | Player finishes resting inside a dungeon | Dungeoneering, Vigilance |
+| **`OnWildernessCampRest`** | `OnRestCompleted` | Player finishes resting outdoors in the wilderness | Camping, Survival |
+| **`OnHarshWeatherRest`** | `OnRestCompleted` | Outdoors in the wilderness while raining, storming, or snowing | Extreme Survival, Hardiness |
+| **`OnHarshWeatherTravelMinute`** | `OnWildernessTravelMinute` | Traveling in wilderness while raining, storming, or snowing | Weather Survival, Ranger |
+| **`OnNightWildernessTravelMinute`** | `OnWildernessTravelMinute` | Traveling in wilderness at night (`IsNight`) | Nightwatch, Scouting |
+| **`OnWinterWildernessTravelMinute`** | `OnWildernessTravelMinute` | Traveling in wilderness during `Winter` season | Frost Survival, Arctic Lore |
+| **`OnOffRoadWildernessMinute`** | `OnWildernessTravelMinute` | Traveling in wilderness off exterior roads (`!OnExteriorPath`) | Pathfinding, Tracking, Orienteering |
+| **`OnStormSailingMinute`** | `OnSailingMinute` | Aboard a ship while raining, storming, or snowing | Storm Sailing, Master Mariner |
+| **`OnDungeonSneakMinute`** | `OnCrouchingMinute` | Moving while crouched inside a dungeon | Dungeon Stealth, Infiltration |
+| **`OnTownNightSneakMinute`** | `OnCrouchingMinute` | Moving while crouched outdoors in a town at night | Burglary, Prowling, Urban Stealth |
+| **`OnDungeonLootOpened`** | `OnLootOpened` | Opening a corpse or container inside a dungeon | Dungeon Looting, Treasure Hunting |
+| **`OnNightShopStolen`** | `OnShopStolen` | Shoplifting at night (`IsNight`) | Night Burglary, Larceny |
+| **`OnNightCrimeCommitted`** | `OnCrimeCommitted` | Committing any crime at night (`IsNight`) | Nightblade, Shadow Thievery |
+| **`OnCombatSpellCast`** | `OnSpellCast` | Casting a spell while `EnemyAlertActive` is true | Battle Magic, War Caster |
+| **`OnFullMoonSpellCast`** | `OnSpellCast` | Outdoors at night during a `Full` phase of Massar or Secunda | Lunar Magic, Astromancy, Witchcraft |
+| **`OnNightDaedraSummoned`** | `OnDaedraSummoned` | Summoning a Daedric Prince at night (`IsNight`) | Dark Ritualism, Occult |
+| **`OnDungeonBookRead`** | `OnBookRead` | Reading a book/scroll inside a dungeon | Arcane Archaeology, Lore |
+| **`OnDungeonPotionBrewed`** | `OnPotionBrewed` | Brewing a potion inside a dungeon | Field Alchemy, Apothecary |
+| **`OnWildernessIngredientCollected`** | `OnIngredientCollected` | Collecting ingredients outdoors in the wilderness | Foraging, Herbalism, Botany |
+
+---
+
+## 8. Vanilla Skill Uses & Custom Mod Events
 
 | Event Key | When It Fires | `incomingAmount` | Ideal Custom Skills |
 | :--- | :--- | :--- | :--- |
